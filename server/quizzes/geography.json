@@ -1,6 +1,7 @@
 {
   "id": "geography",
   "title": "World Geography",
+  "description": "Discover countries, landmarks, and oceans",
   "questions": [
     {
       "prompt": "What is the largest ocean on Earth?",

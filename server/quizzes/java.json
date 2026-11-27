@@ -1,6 +1,7 @@
 {
   "id": "java",
   "title": "Java Basics",
+  "description": "Test your knowledge of core Java concepts",
   "questions": [
     {
       "prompt": "Which keyword is used to create a subclass in Java?",

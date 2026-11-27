@@ -1,6 +1,7 @@
 {
   "id": "science",
   "title": "Science Basics",
+  "description": "Explore physics, biology, and chemistry",
   "questions": [
     {
       "prompt": "Which planet is known as the Red Planet?",

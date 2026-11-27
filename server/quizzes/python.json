@@ -1,6 +1,7 @@
 {
   "id": "python",
   "title": "Python Basics",
+  "description": "Explore Python syntax and fundamentals",
   "questions": [
     {
       "prompt": "Which keyword defines a function in Python?",

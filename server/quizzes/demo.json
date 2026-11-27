@@ -1,6 +1,7 @@
 {
   "id": "demo",
   "title": "Demo Quiz",
+  "description": "HTTP, CSS, and JavaScript basics",
   "questions": [
     {
       "prompt": "Which HTTP method is used to create a resource?",

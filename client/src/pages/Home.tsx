@@ -4,24 +4,45 @@ import { socket } from '../lib/socket';
 import { getOrCreateProfile, calculateLevel, BADGE_DETAILS } from '../lib/profile';
 import { HostCreateResponse, Profile } from '../../../shared/types';
 
-const QUIZZES = [
-  { id: 'demo', title: 'Demo Quiz', description: 'HTTP, CSS, and JavaScript basics' },
-  { id: 'science', title: 'Science Basics', description: 'Explore physics, biology, and chemistry' },
-  { id: 'geography', title: 'World Geography', description: 'Discover countries, landmarks, and oceans' },
-  { id: 'maths', title: 'Maths Fundamentals', description: 'Practice arithmetic, fractions, and geometry' },
-  { id: 'java', title: 'Java Basics', description: 'Test your knowledge of core Java concepts' },
-  { id: 'python', title: 'Python Basics', description: 'Explore Python syntax and fundamentals' },
-];
+interface QuizOption {
+  id: string;
+  title: string;
+  description?: string;
+  questionCount: number;
+}
 
 export function Home() {
   const navigate = useNavigate();
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [selectedQuizId, setSelectedQuizId] = useState(QUIZZES[0].id);
+  const [quizzes, setQuizzes] = useState<QuizOption[] | null>(null);
+  const [selectedQuizId, setSelectedQuizId] = useState('');
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setProfile(getOrCreateProfile());
+
+    let cancelled = false;
+    fetch('/api/quizzes')
+      .then((response) => {
+        if (!response.ok) throw new Error(`Quiz request failed (${response.status})`);
+        return response.json() as Promise<QuizOption[]>;
+      })
+      .then((loadedQuizzes) => {
+        if (cancelled) return;
+        setQuizzes(loadedQuizzes);
+        setSelectedQuizId(loadedQuizzes[0]?.id || '');
+      })
+      .catch((fetchError: unknown) => {
+        if (cancelled) return;
+        console.error('Failed to load quizzes:', fetchError);
+        setQuizzes([]);
+        setError('Failed to load quizzes. Please refresh and try again.');
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleCreateGame = () => {
@@ -61,12 +82,14 @@ export function Home() {
             value={selectedQuizId}
             onChange={(event) => setSelectedQuizId(event.target.value)}
           >
-            {QUIZZES.map((quiz) => (
+            {quizzes === null && <option value="">Loading quizzes...</option>}
+            {quizzes?.length === 0 && <option value="">No quizzes available</option>}
+            {quizzes?.map((quiz) => (
               <option key={quiz.id} value={quiz.id}>{quiz.title}</option>
             ))}
           </select>
           <p className="quiz-description">
-            {QUIZZES.find((quiz) => quiz.id === selectedQuizId)?.description}
+            {quizzes?.find((quiz) => quiz.id === selectedQuizId)?.description}
           </p>
         </div>
 
@@ -88,7 +111,7 @@ export function Home() {
               border: '2px solid var(--accent-purple)',
               borderRadius: 'var(--radius-lg)',
             }}
-            disabled={isCreating}
+            disabled={isCreating || !selectedQuizId}
             onClick={handleCreateGame}
           >
             {isCreating ? 'Creating Room...' : '📺 Host a Game'}

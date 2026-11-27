@@ -24,6 +24,10 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const IDLE_TTL_MS = 60 * 60 * 1000;
+const FINISHED_TTL_MS = 10 * 60 * 1000;
+const CLEANUP_INTERVAL_MS = 60 * 1000;
+
 interface InternalAnswer {
   choice: number;
   answeredAt: number; // epoch ms
@@ -63,6 +67,7 @@ interface Room {
   questionStartedAt: number | null;
   endsAt: number | null;
   timer: NodeJS.Timeout | null;
+  lastActivity: number;
   players: Map<string, InternalPlayer>; // playerId -> InternalPlayer
   lastReveal: { correctIndex: number; counts: number[] } | null;
 }
@@ -81,6 +86,26 @@ export class GameManager {
     this.io.on('connection', (socket: Socket) => {
       this.handleSocketConnection(socket);
     });
+    setInterval(() => this.cleanupRooms(), CLEANUP_INTERVAL_MS);
+  }
+
+  private cleanupRooms() {
+    const now = Date.now();
+
+    for (const [code, room] of this.rooms) {
+      const ttl = room.phase === 'podium' ? FINISHED_TTL_MS : IDLE_TTL_MS;
+      if (now - room.lastActivity < ttl) continue;
+
+      if (room.timer) clearTimeout(room.timer);
+      for (const [socketId, playerInfo] of this.socketToPlayer) {
+        if (playerInfo.code === code) this.socketToPlayer.delete(socketId);
+      }
+      for (const [socketId, hostInfo] of this.socketToHost) {
+        if (hostInfo.code === code) this.socketToHost.delete(socketId);
+      }
+      this.rooms.delete(code);
+      console.log(`Deleted room ${code}`);
+    }
   }
 
   private loadQuiz(quizId: string = 'demo'): Quiz {
@@ -125,6 +150,7 @@ export class GameManager {
           questionStartedAt: null,
           endsAt: null,
           timer: null,
+          lastActivity: Date.now(),
           players: new Map(),
           lastReveal: null,
         };
@@ -595,6 +621,7 @@ export class GameManager {
   }
 
   public broadcastRoomState(room: Room) {
+    room.lastActivity = Date.now();
     const state = this.buildRoomState(room);
     this.io.to(room.code).emit('room:state', state);
   }

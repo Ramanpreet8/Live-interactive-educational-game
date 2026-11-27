@@ -5,6 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { GameManager } from './game.js';
+import { Quiz } from '../shared/types.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -19,6 +20,28 @@ const io = new Server(httpServer, {
 });
 
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3001;
+
+app.get('/api/quizzes', (_req, res) => {
+  const quizzesPath = path.join(__dirname, 'quizzes');
+  const quizzes = fs.readdirSync(quizzesPath)
+    .filter((file) => file.endsWith('.json'))
+    .flatMap((file) => {
+      try {
+        const quiz = JSON.parse(fs.readFileSync(path.join(quizzesPath, file), 'utf-8')) as Quiz;
+        return [{
+          id: quiz.id,
+          title: quiz.title,
+          description: quiz.description,
+          questionCount: quiz.questions.length,
+        }];
+      } catch (error) {
+        console.error(`Failed to parse quiz file ${file}:`, error);
+        return [];
+      }
+    });
+
+  res.json(quizzes);
+});
 
 // Production: serve built client from dist/
 const distPath = path.resolve(__dirname, '../dist');

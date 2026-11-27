@@ -55,6 +55,7 @@ export interface QuizQuestion {
 export interface Quiz {
   id: string;
   title: string;
+  description?: string;
   questions: QuizQuestion[];
 }
 

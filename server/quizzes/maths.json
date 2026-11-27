@@ -1,6 +1,7 @@
 {
   "id": "maths",
   "title": "Maths Fundamentals",
+  "description": "Practice arithmetic, fractions, and geometry",
   "questions": [
     {
       "prompt": "What is 12 × 8?",
