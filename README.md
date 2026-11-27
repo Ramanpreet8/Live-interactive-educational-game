@@ -4,6 +4,8 @@ A real-time, server-authoritative multiplayer quiz platform engineered for high-
 
 ![Live Gameplay Demo](assets/quiz-demo.gif)
 
+> Built for the **Data Science Club Hackathon @ New York City College of Technology (CUNY)** in partnership with **Major League Hacking (MLH)**.
+
 ---
 
 ## Table of Contents
@@ -18,7 +20,7 @@ A real-time, server-authoritative multiplayer quiz platform engineered for high-
   - [Real-Time WebSocket Protocol](#real-time-websocket-protocol)
   - [Out-of-Order Event Handling & Sequence Validation](#out-of-order-event-handling--sequence-validation)
   - [Clock Synchronization & Timer Mechanics](#clock-synchronization--timer-mechanics)
-  - [Scoring Algorithm](#scoring-algorithm)
+  - [Scoring & Progression Mechanics](#scoring--progression-mechanics)
   - [Session Persistence & Reconnection](#session-persistence--reconnection)
   - [Quiz Dataset Architecture & AI Prototype Note](#quiz-dataset-architecture--ai-prototype-note)
 - [Engineering Challenges & Solutions](#engineering-challenges--solutions)
@@ -29,6 +31,8 @@ A real-time, server-authoritative multiplayer quiz platform engineered for high-
   - [Environment Configuration](#environment-configuration)
   - [Development Workflow](#development-workflow)
   - [Production Build & Run](#production-build--run)
+  - [Live Testing via ngrok Tunnel](#live-testing-via-ngrok-tunnel)
+- [Adding Custom Quizzes](#adding-custom-quizzes)
 - [Testing & Verification](#testing--verification)
 - [Individual Contributions & Collaborative Work](#individual-contributions--collaborative-work)
 - [License & Acknowledgments](#license--acknowledgments)
@@ -37,7 +41,7 @@ A real-time, server-authoritative multiplayer quiz platform engineered for high-
 
 ## Overview
 
-The **Live Interactive Educational Game** is a lightweight, responsive alternative to platforms like Kahoot! and Quizizz. It enables an instructor or host to launch a game room on a presentation display while dozens of students join instantly on mobile devices without account registration.
+The **Live Interactive Educational Game** is a lightweight, high-performance alternative to platforms like Kahoot! and Quizizz. It enables an instructor or event host to launch a game room on a presentation display while dozens of participants join instantly on mobile devices without account creation or app installation.
 
 ### Key Capabilities
 - **Zero-Friction Participation:** Room codes and dynamic SVG QR codes allow players to join directly from any smartphone camera.
@@ -126,7 +130,7 @@ stateDiagram-v2
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // Excludes I, O, 0, 1
   ```
 - The generator checks `rooms.has(code)` iteratively to guarantee zero collisions in the in-memory room map.
-- Hosts receive an unguessable `hostKey` (UUIDv4) stored in `sessionStorage`. Sensitive host actions (`host:start`, `host:next`, `host:kick`) require matching credentials.
+- Hosts receive an unguessable `hostKey` (UUIDv4) stored in `sessionStorage`. Sensitive host actions (`host:start`, `host:next`, `host:reveal`) require matching credentials.
 
 ### Real-Time WebSocket Protocol
 
@@ -135,13 +139,15 @@ Communication runs over Socket.IO with bidirectional typed event payloads:
 | Event Name | Direction | Payload | Description |
 | :--- | :--- | :--- | :--- |
 | `host:create` | Client &rarr; Server | `{ quizId, hostName }` | Initializes a room and returns `{ roomCode, hostKey }`. |
+| `host:attach` | Client &rarr; Server | `{ code, hostKey }` | Reconnects existing host session after reload. |
 | `player:join` | Client &rarr; Server | `{ code, name, avatar?, playerId? }` | Joins a player socket to the room channel. |
 | `player:answer` | Client &rarr; Server | `{ code, questionIndex, answerIndex }` | Submits an answer with explicit sequence index. |
 | `host:start` | Client &rarr; Server | `{ code, hostKey }` | Transitions room state from `lobby` to first `question`. |
 | `host:next` | Client &rarr; Server | `{ code, hostKey }` | Steps from `reveal` to `leaderboard` or `podium`. |
+| `host:reveal` | Client &rarr; Server | `{ code, hostKey }` | Forces question reveal early before timer expiration. |
 | `room:state` | Server &rarr; Client | `RoomState` | Full broadcast of current phase, questions, and timings. |
 | `room:players` | Server &rarr; Client | `Player[]` | Sanitized roster of connected players and aggregate scores. |
-| `you` | Server &rarr; Client | `{ playerId, name, isHost }` | Direct telemetry confirming private player identity. |
+| `you` | Server &rarr; Client | `{ playerId, name, isHost, ... }` | Direct telemetry confirming private player identity. |
 
 ### Out-of-Order Event Handling & Sequence Validation
 On mobile networks, latency spikes can cause delayed socket packets. A player could submit an answer for Question #1 that arrives after the server has transitioned to Question #2.
@@ -176,13 +182,18 @@ Instead of relying on local device clocks or client-driven timers (which drift a
   ```
 - If all connected active players submit their answers before the timer runs out, the server clears the active countdown timer immediately and triggers the `reveal` phase.
 
-### Scoring Algorithm
+### Scoring & Progression Mechanics
 Points reward both correctness and rapid response:
 - **Base Score:** Scales from 500 to 1,000 points based on elapsed time:
   $$\text{Points} = \text{round}\left( \left( 1 - \frac{\text{elapsedTime}}{2 \times \text{timeLimit}} \right) \times 1000 \right)$$
 - **Streak Bonus:** An additional 100 points per consecutive correct answer (capped at 500 bonus points):
   $$\text{Total} = \text{Base Score} + \min(\text{streak} \times 100, 500)$$
-- Wrong answers reset the player's streak to 0 and award 0 points.
+- **Progression Badges:** Players earn persistent achievements in `localStorage`:
+  - 🎯 **First Game:** Complete initial game session.
+  - 👑 **Flawless:** Answer 100% of questions correctly.
+  - ⚡ **Speed Demon:** Answer correctly in under 2 seconds.
+  - 🔥 **On Fire:** Achieve a 5-question answer streak.
+  - 🏆 **Podium Finisher:** Place in the top 3 overall.
 
 ### Session Persistence & Reconnection
 - Player identities (`playerId`, UUIDv4) are cached in the browser's `localStorage`.
@@ -190,8 +201,8 @@ Points reward both correctness and rapid response:
 - The server rebinds the new socket ID to the existing player record, preserving accumulated score, streak, and answer state.
 
 ### Quiz Dataset Architecture & AI Prototype Note
-- **Runtime Quizzes:** Production quizzes are loaded from validated JSON files in `server/quizzes/` (`demo.json`, `science.json`, `geography.json`, `maths.json`, `java.json`, `python.json`). Serving pre-compiled datasets ensures sub-millisecond route responses and zero dependency on third-party cloud API latency or rate limits during live competitions.
-- **AI Exploration:** An experimental prototype environment (`gemini-env/`) was tested during early hackathon ideation to generate quiz question candidates via the Google Gemini API. To ensure deterministic quiz pacing and avoid live quota failure during multi-user presentations, production builds utilize the pre-validated JSON pipeline.
+- **Runtime Quizzes:** Production quizzes are loaded dynamically via `/api/quizzes` from validated JSON files in `server/quizzes/` (`demo.json`, `science.json`, `geography.json`, `maths.json`, `java.json`, `python.json`). Serving structured datasets ensures sub-millisecond route responses and zero dependency on external cloud API latency or rate limits during live competitions.
+- **AI Exploration:** An experimental prototype environment (`gemini-env/`) was tested during hackathon ideation to generate quiz question candidates via the Google Gemini API. To ensure deterministic quiz pacing and avoid live quota failure during multi-user presentations, production builds utilize the pre-validated JSON pipeline.
 
 ---
 
@@ -295,6 +306,41 @@ npm start
 ```
 The Express server in `server/index.ts` automatically serves the compiled static files from `dist/` and hosts the Socket.IO service on a single unified port.
 
+### Live Testing via ngrok Tunnel
+To test with real mobile devices over the internet without deploying:
+1. Build and start the production server:
+   ```bash
+   npm run build && npm start
+   ```
+2. In a separate terminal, expose port `3001`:
+   ```bash
+   ngrok http 3001
+   ```
+3. Open the generated `https://<id>.ngrok-free.app` URL on your presentation screen. The lobby's dynamic QR code will automatically embed the public ngrok domain for instant mobile camera scanning.
+
+---
+
+## Adding Custom Quizzes
+
+Add a new JSON file to `server/quizzes/<quiz-id>.json`:
+
+```json
+{
+  "id": "algorithms",
+  "title": "Data Structures & Algorithms",
+  "description": "Sorting, trees, and time complexity",
+  "questions": [
+    {
+      "prompt": "What is the worst-case time complexity of QuickSort?",
+      "options": ["O(n log n)", "O(n²)", "O(n)", "O(log n)"],
+      "correctIndex": 1,
+      "timeLimitSec": 20
+    }
+  ]
+}
+```
+The backend automatically detects and serves the new quiz via `/api/quizzes` without server restarts.
+
 ---
 
 ## Testing & Verification
@@ -341,7 +387,7 @@ This project was engineered during **MLH Hack Day @ CityTech** by a 2-person dev
 - **Synchronized Game State & Timers:** Implemented the server-authoritative timer state machine, epoch timestamp broadcasting, and clock offset calculations to eliminate mobile client drift.
 - **Sequence Validation:** Designed the monotonic `questionIndex` verification logic to prevent out-of-order WebSocket packet processing and late answer acceptance.
 
-### AbuTalha63 ([@AbuTalha63](https://github.com/AbuTalha63))
+### Muhammad Usman ([@AbuTalha63](https://github.com/AbuTalha63))
 - **Frontend UI & Styling:** Developed the client component structure, responsive CSS layout, and theme styling across screens.
 - **Game Screen Views:** Built the host question presentation display, player answer choice buttons, and podium winner animations.
 - **Initial Prototype Setup:** Collaborated on early repository scaffolding and socket event prototyping.
@@ -350,5 +396,4 @@ This project was engineered during **MLH Hack Day @ CityTech** by a 2-person dev
 
 ## License & Acknowledgments
 
-- Built with passion for accessible classroom technology during **MLH Hack Day @ CityTech**.
-- Icons, fonts, and styling inspired by open educational technologies.
+- Built with passion for accessible classroom technology during **MLH Hack Day @ CityTech** in partnership with **Major League Hacking**.
